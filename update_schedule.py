@@ -143,7 +143,7 @@ def update_schedule_json(
       json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
   )
   return data
-    if __name__ == "__main__":
+if __name__ == "__main__":
   gdrive_url = os.environ.get("GDRIVE_FILE_URL", "")
   download_from_gdrive(gdrive_url, XLSX_FILE)
   update_schedule_json(XLSX_FILE, JSON_FILE, GROUP_NAME)
