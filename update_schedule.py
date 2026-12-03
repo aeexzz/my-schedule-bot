@@ -114,7 +114,10 @@ def update_schedule_json(
         pair_num += 1
         cur += 2
 
-      data[matched_day] = lessons
+      if lessons:
+        data[matched_day] = lessons
+      elif not data.get(matched_day):
+        data[matched_day] = []
       r = cur
     else:
       r += 1
