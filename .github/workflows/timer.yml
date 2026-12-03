@@ -1,0 +1,27 @@
+name: Утреннее расписание
+
+on:
+  schedule:
+    # 07:00 по Владивостоку (UTC+10) = 21:00 UTC предыдущего дня
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install openpyxl
+      - name: Скачать таблицу и обновить schedule.json
+        env:
+          GDRIVE_FILE_URL: ${{ secrets.GDRIVE_FILE_URL }}
+        run: python update_schedule.py
+      - name: Отправить расписание в Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          SCHEDULE_TZ: "Asia/Vladivostok"
+        run: python bot.py
