@@ -67,12 +67,19 @@ def clean(val) -> str:
   return str(val).strip() if val is not None else ""
 
 def find_group_col(ws, group_name: str) -> int:
-  target = group_name.replace(" ", "").lower()
-  for r in range(1, min(10, ws.max_row) + 1):
+  target = re.sub(r"[\s-]+", "", group_name).lower()
+  for r in range(1, min(12, ws.max_row) + 1):
     for c in range(1, ws.max_column + 1):
-      if target in clean(ws.cell(r, c).value).replace(" ", "").lower():
+      cell_norm = re.sub(r"[\s-]+", "", clean(ws.cell(r, c).value)).lower()
+      if target and target in cell_norm:
         return c
   raise ValueError(f"Группа '{group_name}' не найдена в шапке таблицы")
+
+def row_has_day(ws, r: int) -> str | None:
+  max_c = min(6, ws.max_column)
+  parts = [clean(ws.cell(r, c).value).lower() for c in range(1, max_c + 1)]
+  joined = " ".join(p for p in parts if p)
+  return next((d for d in DAYS if d in joined), None)
 
 def update_schedule_json(
     xlsx_path: str = XLSX_FILE,
@@ -82,29 +89,38 @@ def update_schedule_json(
   wb = openpyxl.load_workbook(xlsx_path, data_only=True)
   ws = wb.active
   col = find_group_col(ws, group_name)
+  print(f"Найдена группа '{group_name}' в столбце №{col}")
 
   data = {d: [] for d in DAYS}
   r = 1
   while r <= ws.max_row:
-    first_cell = clean(ws.cell(r, 1).value).lower()
-    matched_day = next((d for d in DAYS if d in first_cell), None)
-
+    matched_day = row_has_day(ws, r)
     if matched_day:
       lessons = []
       pair_num = 1
       cur = r
       while cur <= ws.max_row:
-        if cur > r:
-          nxt = clean(ws.cell(cur, 1).value).lower()
-          if any(d in nxt for d in DAYS):
-            break
+        if cur > r and row_has_day(ws, cur):
+          break
 
         subj = clean(ws.cell(cur, col).value)
-        room = clean(ws.cell(cur, col + 1).value)
-        teacher = clean(ws.cell(cur + 1, col).value) if cur + 1 <= ws.max_row else ""
+        room = (
+            clean(ws.cell(cur, col + 1).value)
+            if col + 1 <= ws.max_column
+            else ""
+        )
+        teacher = (
+            clean(ws.cell(cur + 1, col).value)
+            if cur + 1 <= ws.max_row
+            else ""
+        )
+        if not room and cur + 1 <= ws.max_row and col + 1 <= ws.max_column:
+          room = clean(ws.cell(cur + 1, col + 1).value)
 
         if subj or room or teacher:
-          parts = [f"{pair_num} пара: {subj}" if subj else f"{pair_num} пара"]
+          parts = [
+              f"{pair_num} пара: {subj}" if subj else f"{pair_num} пара"
+          ]
           if room:
             parts.append(f"каб. {room}")
           if teacher:
@@ -116,18 +132,18 @@ def update_schedule_json(
 
       if lessons:
         data[matched_day] = lessons
-      elif not data.get(matched_day):
-        data[matched_day] = []
       r = cur
     else:
       r += 1
+
+  for d in DAYS:
+    print(f"  {d}: {len(data[d])} пар")
 
   Path(json_path).write_text(
       json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
   )
   return data
-
-if __name__ == "__main__":
+    if __name__ == "__main__":
   gdrive_url = os.environ.get("GDRIVE_FILE_URL", "")
   download_from_gdrive(gdrive_url, XLSX_FILE)
   update_schedule_json(XLSX_FILE, JSON_FILE, GROUP_NAME)
